@@ -1,0 +1,76 @@
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: mongodb_server
+    restart: "no"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: user
+      MONGO_INITDB_ROOT_PASSWORD: password
+      MONGO_INITDB_DATABASE: mydb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - db_network
+
+  mysql:
+    image: mysql:8.0
+    container_name: mysql_server
+    restart: "no"
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword123
+      MYSQL_DATABASE: mydb
+      MYSQL_USER: user
+      MYSQL_PASSWORD: password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    command: --default-authentication-plugin=mysql_native_password
+    networks:
+      - db_network
+
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: mssql_server
+    restart: "no"
+    environment:
+      SA_PASSWORD: "P@ssword12345!"
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Express"
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql_data:/var/opt/mssql
+    networks:
+      - db_network
+
+  postgres:
+    image: postgres:16
+    container_name: postgres_server
+    restart: "no"
+    environment:
+      POSTGRES_DB: mydb
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - db_network
+
+volumes:
+  mongodb_data:
+    driver: local
+  mysql_data:
+    driver: local
+  mssql_data:
+    driver: local
+  postgres_data:
+    driver: local
+
+networks:
+  db_network:
+    driver: bridge

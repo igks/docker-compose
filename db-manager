@@ -1,0 +1,217 @@
+#!/bin/bash
+
+# Database Manager Script
+# Usage: ./db-manager.sh [action] [databases...]
+# Actions: start, stop, restart, status
+# Databases: mongodb, mysql, mssql, postgres, all
+
+set -e
+
+# Available databases
+DATABASES=("mongodb" "mysql" "mssql" "postgres")
+COMPOSE_FILE="/home/igks/docker/docker-compose.yml"
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+# Function to print usage
+usage() {
+    echo -e "${BLUE}Database Manager Script${NC}"
+    echo ""
+    echo "Usage: $0 [action] [databases...]"
+    echo ""
+    echo "Actions:"
+    echo "  start     - Start specified databases"
+    echo "  stop      - Stop specified databases"
+    echo "  restart   - Restart specified databases"
+    echo "  status    - Show status of specified databases"
+    echo "  logs      - Show logs of specified databases"
+    echo ""
+    echo "Databases:"
+    echo "  mongodb   - MongoDB server"
+    echo "  mysql     - MySQL server"
+    echo "  mssql     - Microsoft SQL Server"
+    echo "  postgres  - PostgreSQL server"
+    echo "  all       - All databases"
+    echo ""
+    echo "Examples:"
+    echo "  $0 start mongodb mysql"
+    echo "  $0 stop all"
+    echo "  $0 restart postgres"
+    echo "  $0 status mongodb mssql"
+    echo "  $0 logs mysql"
+    exit 1
+}
+
+# Function to validate database names
+validate_databases() {
+    local dbs=("$@")
+    local valid_dbs=()
+    
+    for db in "${dbs[@]}"; do
+        if [[ "$db" == "all" ]]; then
+            valid_dbs=("${DATABASES[@]}")
+            break
+        elif [[ " ${DATABASES[@]} " =~ " ${db} " ]]; then
+            valid_dbs+=("$db")
+        else
+            echo -e "${RED}Error: Invalid database name '$db'${NC}"
+            echo "Available databases: ${DATABASES[*]} all"
+            exit 1
+        fi
+    done
+    
+    echo "${valid_dbs[@]}"
+}
+
+# Function to start databases
+start_databases() {
+    local dbs=("$@")
+    echo -e "${GREEN}Starting databases: ${dbs[*]}${NC}"
+    
+    for db in "${dbs[@]}"; do
+        echo -e "${BLUE}Starting $db...${NC}"
+        docker compose -f "$COMPOSE_FILE" up -d "$db"
+    done
+    
+    echo -e "${GREEN}✓ Started databases: ${dbs[*]}${NC}"
+}
+
+# Function to stop databases
+stop_databases() {
+    local dbs=("$@")
+    echo -e "${YELLOW}Stopping databases: ${dbs[*]}${NC}"
+    
+    for db in "${dbs[@]}"; do
+        echo -e "${BLUE}Stopping $db...${NC}"
+        docker compose -f "$COMPOSE_FILE" stop "$db"
+    done
+    
+    echo -e "${GREEN}✓ Stopped databases: ${dbs[*]}${NC}"
+}
+
+# Function to restart databases
+restart_databases() {
+    local dbs=("$@")
+    echo -e "${YELLOW}Restarting databases: ${dbs[*]}${NC}"
+    
+    for db in "${dbs[@]}"; do
+        echo -e "${BLUE}Restarting $db...${NC}"
+        docker compose -f "$COMPOSE_FILE" restart "$db"
+    done
+    
+    echo -e "${GREEN}✓ Restarted databases: ${dbs[*]}${NC}"
+}
+
+# Function to show status
+show_status() {
+    local dbs=("$@")
+    echo -e "${BLUE}Database Status:${NC}"
+    echo "=================="
+    
+    for db in "${dbs[@]}"; do
+        local container_name="${db}_server"
+        local status=$(docker inspect --format='{{.State.Status}}' "$container_name" 2>/dev/null || echo "not found")
+        local color="${RED}"
+        
+        case "$status" in
+            "running") color="${GREEN}" ;;
+            "exited") color="${YELLOW}" ;;
+            "created") color="${BLUE}" ;;
+        esac
+        
+        echo -e "${color}$db: $status${NC}"
+    done
+}
+
+# Function to show logs
+show_logs() {
+    local dbs=("$@")
+    
+    if [ ${#dbs[@]} -eq 1 ]; then
+        echo -e "${BLUE}Showing logs for ${dbs[0]}:${NC}"
+        docker compose -f "$COMPOSE_FILE" logs -f "${dbs[0]}"
+    else
+        echo -e "${BLUE}Showing logs for: ${dbs[*]}${NC}"
+        docker compose -f "$COMPOSE_FILE" logs -f "${dbs[@]}"
+    fi
+}
+
+# Function to initialize setup
+init_setup() {
+    echo -e "${BLUE}Initializing database setup...${NC}"
+    
+    # Create initialization directories
+    for db in "${DATABASES[@]}"; do
+        mkdir -p "${db}-init"
+        echo "# Place initialization scripts for $db here" > "${db}-init/.gitkeep"
+    done
+    
+    echo -e "${GREEN}✓ Created initialization directories${NC}"
+    echo -e "${BLUE}You can now place initialization scripts in:${NC}"
+    for db in "${DATABASES[@]}"; do
+        echo "  ${db}-init/"
+    done
+}
+
+# Main script logic
+main() {
+    # Check if docker-compose file exists
+    if [ ! -f "$COMPOSE_FILE" ]; then
+        echo -e "${RED}Error: $COMPOSE_FILE not found${NC}"
+        exit 1
+    fi
+    
+    # Parse arguments
+    if [ $# -lt 1 ]; then
+        usage
+    fi
+    
+    local action="$1"
+    shift
+    
+    # Special case for init
+    if [ "$action" == "init" ]; then
+        init_setup
+        exit 0
+    fi
+    
+    if [ $# -lt 1 ]; then
+        echo -e "${RED}Error: No databases specified${NC}"
+        usage
+    fi
+    
+    # Validate and get databases
+    local databases
+    databases=($(validate_databases "$@"))
+    
+    # Execute action
+    case "$action" in
+        "start")
+            start_databases "${databases[@]}"
+            ;;
+        "stop")
+            stop_databases "${databases[@]}"
+            ;;
+        "restart")
+            restart_databases "${databases[@]}"
+            ;;
+        "status")
+            show_status "${databases[@]}"
+            ;;
+        "logs")
+            show_logs "${databases[@]}"
+            ;;
+        *)
+            echo -e "${RED}Error: Invalid action '$action'${NC}"
+            usage
+            ;;
+    esac
+}
+
+# Run main function
+main "$@"
